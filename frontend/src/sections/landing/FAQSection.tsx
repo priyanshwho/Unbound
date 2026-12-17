@@ -1,15 +1,71 @@
-import { useState } from 'react'
+import { Badge } from '../../components/ui/Badge'
 import { Icon } from '../../components/ui/Icon'
+import { MotionReveal } from '../../components/ui/MotionReveal'
 
 const questions = [
-  { question: 'Does Unbound upload my CSVs?', answer: 'The planned creator workflow analyzes files locally through the companion service. A dashboard can be shared as a reviewed snapshot, without sending raw rows by default.' },
-  { question: 'What can I ask about my data?', answer: 'Ask questions your columns can answer, such as monthly sales trends, top products, category comparisons, and changes between periods.' },
-  { question: 'Can I edit a dashboard after it is created?', answer: 'Yes. The dashboard uses supported cards and charts, so you can change chart types, metrics, filters, and layout through the editor.' },
-  { question: 'Do I need to know SQL?', answer: 'No. Ask in plain language. Unbound turns the request into a checked analysis plan and lets the data engine calculate the result.' },
-  { question: 'Can other people view a dashboard?', answer: 'Sharing is planned as an optional, reviewed snapshot. Viewers will not need your local model to open a published dashboard.' },
+  {
+    question: 'Does Unbound upload my CSVs?',
+    answer: 'Unbound analyzes CSVs on your machine. If you enable sharing, viewers see only the published aggregate dashboard snapshot.',
+  },
+  {
+    question: 'What can I ask about my data?',
+    answer: 'Ask questions your columns can answer, such as monthly sales trends, top products, category comparisons, averages, and changes between periods.',
+  },
+  {
+    question: 'Can I edit a dashboard after it is created?',
+    answer: 'Yes. Switch chart types, add new chart views, pick columns manually, or ask the Chart Assistant to modify, add, or remove charts with a live preview before applying.',
+  },
+  {
+    question: 'Do I need to know SQL?',
+    answer: 'No. Ask in plain language. Unbound turns the request into a checked analysis plan and lets DuckDB compute the exact numbers, showing the SQL transparently.',
+  },
+  {
+    question: 'Can other people view a dashboard?',
+    answer: 'Yes, with optional cloud storage configured. Publish a read-only snapshot link, set an expiry if needed, or revoke it later.',
+  },
 ]
 
 export function FAQSection() {
-  const [openIndex, setOpenIndex] = useState<number>(0)
-  return <section id="faq" className="flex min-h-screen items-center px-5 py-20 md:px-10 md:py-24 xl:px-[8vw]"><div className="mx-auto grid w-full max-w-6xl gap-9 md:grid-cols-[.78fr_1.22fr] md:gap-20"><div><span className="font-mono text-[10px] tracking-[.12em] text-accent">04 / FAQ</span><h2 className="mb-4 mt-5 font-display text-[clamp(40px,5vw,64px)] font-extrabold leading-[1.06] tracking-[-.055em]">Good questions.<br/><span className="text-muted">Clear answers.</span></h2><p className="mb-3 max-w-xs text-sm leading-7 text-text-soft">Still curious about how Unbound works? Here are a few details.</p><a className="inline-flex min-h-11 items-center gap-2 text-xs font-bold text-accent" href="#contact">Ask us directly <Icon name="arrow" size={15}/></a></div><div className="border-t border-line-strong">{questions.map((item, index) => <div className="border-b border-line-strong" key={item.question}><button className="grid min-h-[68px] w-full grid-cols-[25px_1fr_28px] items-center gap-2 text-left text-xs font-bold transition hover:text-accent md:min-h-[73px] md:grid-cols-[34px_1fr_28px] md:gap-3 md:text-sm" type="button" aria-expanded={openIndex === index} onClick={() => setOpenIndex(openIndex === index ? -1 : index)}><span className="font-mono text-[9px] text-muted">0{index + 1}</span><span>{item.question}</span><span className={`grid size-7 place-items-center rounded-full border border-line text-accent transition ${openIndex === index ? 'rotate-180 bg-accent-soft' : ''}`}><Icon name="chevron" size={16}/></span></button>{openIndex === index && <p className="mb-5 ml-8 mr-4 text-xs leading-6 text-text-soft md:ml-12">{item.answer}</p>}</div>)}</div></div></section>
+  return (
+    <section id="faq" aria-labelledby="faq-title" className="px-5 py-16 md:px-10 md:py-24 xl:px-[8vw]">
+      <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-[.82fr_1.18fr] md:gap-16">
+        <MotionReveal>
+          <div>
+            <Badge tone="accent">04 / FAQ</Badge>
+            <h2 id="faq-title" className="landing-heading mt-4 text-text">
+              Frequently asked questions.
+            </h2>
+            <p className="mt-3 max-w-xs text-sm leading-6 text-text-soft">
+              Details on local processing, SQL transparency, and dashboard sharing.
+            </p>
+            <a
+              href="#contact"
+              className="mt-5 inline-flex min-h-10 items-center gap-2 text-xs font-bold text-accent transition hover:text-accent-strong"
+            >
+              Send feedback <Icon name="arrow" size={14} />
+            </a>
+          </div>
+        </MotionReveal>
+
+        <MotionReveal delay={80}>
+          <div className="space-y-3">
+            {questions.map(({ question, answer }, index) => (
+              <details
+                key={question}
+                open={index === 0}
+                className="landing-disclosure rounded-2xl border border-line bg-surface-1/80 px-5 transition hover:border-line-strong open:border-accent/40 open:bg-surface-1 open:shadow-[0_12px_32px_-20px_var(--shadow)]"
+              >
+                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3.5 py-3 text-sm font-bold text-text [&::-webkit-details-marker]:hidden">
+                  <span className="font-mono text-[10px] text-accent">0{index + 1}</span>
+                  <span>{question}</span>
+                  <span aria-hidden="true" className="landing-disclosure-icon ml-auto" />
+                </summary>
+                <p className="pb-4 pl-7 text-xs leading-6 text-text-soft sm:text-sm">{answer}</p>
+              </details>
+            ))}
+          </div>
+        </MotionReveal>
+      </div>
+    </section>
+  )
 }

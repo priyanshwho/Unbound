@@ -1,14 +1,64 @@
 import { Link } from 'react-router-dom'
+import { Badge } from '../../components/ui/Badge'
 import { Icon } from '../../components/ui/Icon'
 import { DashboardPreview } from './components/DashboardPreview'
 
+const barHeights = [28, 43, 34, 51, 45, 64, 58, 76, 68, 86, 79, 96]
+
 export function HeroSection() {
-  return <section id="home" className="relative flex min-h-[calc(100svh-68px)] flex-col justify-between overflow-hidden px-5 pb-5 pt-14 md:min-h-[calc(100svh-76px)] md:px-10 md:pt-12 xl:px-[8vw]">
-    <div className="pointer-events-none absolute inset-y-0 right-0 -z-0 w-3/4 bg-[linear-gradient(var(--grid-line)_1px,transparent_1px),linear-gradient(90deg,var(--grid-line)_1px,transparent_1px)] bg-[size:52px_52px] [mask-image:linear-gradient(90deg,transparent,black_35%,transparent_97%)]"/>
-    <div className="relative z-10 mx-auto my-auto grid w-full max-w-[1360px] items-center gap-12 lg:grid-cols-[.9fr_1.1fr] xl:gap-20">
-      <div className="max-w-xl pb-2"><span className="inline-flex items-center gap-2 font-mono text-[10px] tracking-[.12em] text-accent"><i className="size-1.5 rounded-full bg-lime"/> LOCAL AI FOR YOUR CSV FILES</span><h1 className="mb-5 mt-6 font-display text-[clamp(46px,4.5vw,64px)] font-extrabold leading-[1.015] tracking-[-.055em]">Your data has<br/>a <span className="text-accent">clearer story.</span></h1><p className="mb-7 max-w-lg text-base leading-7 text-text-soft md:text-lg md:leading-8">Ask questions in plain language. Get answers backed by your data, then turn them into dashboards you can shape yourself.</p><div className="flex flex-wrap items-center gap-4 md:gap-6"><Link className="inline-flex min-h-[52px] items-center gap-2.5 rounded-xl bg-accent px-5 text-sm font-bold text-white shadow-lg shadow-accent/20 transition hover:-translate-y-0.5 hover:bg-accent-strong" to="/analytics">Open Analytics <Icon name="arrow" size={17}/></Link><a href="#how-it-works" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-text transition hover:text-accent">See how it works <span className="text-lg text-accent">↓</span></a></div><div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-[10px] font-semibold text-muted md:mt-10"><span className="inline-flex items-center gap-2"><Icon className="text-accent" name="lock" size={14}/> Your files stay local</span><span className="inline-flex items-center gap-2"><Icon className="text-accent" name="spark" size={14}/> Answers with evidence</span></div></div>
-      <div className="relative mx-auto w-full max-w-[700px] py-3 md:py-8"><div className="absolute -inset-5 -z-10 rounded-full bg-accent/20 blur-[80px]"/><div className="absolute -left-2 -top-2 z-10 rounded-lg border border-line-strong bg-surface-1 px-3 py-2 text-[9px] text-text-soft shadow-lg md:-left-7 md:top-4"><span className="mr-2 inline-block size-1.5 rounded-full bg-lime"/>A calmer view of your numbers</div><DashboardPreview/><div className="absolute -bottom-2 right-1 z-10 flex items-center gap-2.5 rounded-xl border border-line-strong bg-surface-1 px-3 py-2.5 shadow-xl md:-right-5 md:bottom-0"><span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-accent"><Icon name="spark" size={15}/></span><span><small className="block font-mono text-[7px] tracking-wider text-muted">ASK YOUR DATA</small><b className="text-[9px]">What changed this month?</b></span><Icon className="text-accent" name="arrow" size={14}/></div></div>
-    </div>
-    <div className="relative z-10 mx-auto mt-10 flex w-full max-w-[1360px] items-center gap-3 font-mono text-[7px] tracking-wider text-muted md:mt-8 md:gap-4 md:text-[9px]"><span className="hidden sm:inline">MADE FOR REAL-WORLD DATA</span><span className="h-px flex-1 bg-line"/><span>CSV IN. CLARITY OUT.</span><a href="#features" className="ml-auto whitespace-nowrap text-text-soft">SCROLL TO EXPLORE <span className="text-sm text-accent">↓</span></a></div>
-  </section>
+  return (
+    <section id="home" className="landing-hero relative isolate overflow-hidden px-5 py-14 md:px-10 md:py-20 xl:px-[8vw]">
+      <div className="landing-plot" aria-hidden="true">
+        {barHeights.map(height => <span key={height} style={{ height: `${height}%` }} />)}
+      </div>
+
+      <div className="mx-auto grid w-full max-w-6xl items-center gap-10 lg:grid-cols-[.9fr_1.1fr] lg:gap-14">
+        <div className="max-w-xl">
+          <Badge tone="accent" dotTone="lime">
+            LOCAL-FIRST CSV ANALYTICS
+          </Badge>
+
+          <h1 className="mt-5 font-display text-[clamp(2.5rem,4.7vw,4.15rem)] font-extrabold leading-[1.03] tracking-[-.045em] text-text">
+            Ask questions about your CSV.
+          </h1>
+
+          <p className="mb-7 mt-5 max-w-md text-base leading-7 text-text-soft">
+            Unbound runs your analysis on your device. Ask in plain language, inspect the SQL behind every answer, then shape dashboards or PDF reports.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              className="landing-action landing-press inline-flex min-h-12 items-center gap-2 rounded-xl px-5 text-sm font-bold text-white shadow-sm ring-1 ring-inset ring-white/20 transition"
+              to="/analytics"
+            >
+              Open Analytics
+              <Icon name="arrow" size={16} />
+            </Link>
+            <a
+              href="#how-it-works"
+              className="landing-press inline-flex min-h-12 items-center gap-2 rounded-xl border border-line-strong bg-surface-1/85 px-5 text-sm font-semibold text-text transition hover:border-accent/50 hover:text-accent"
+            >
+              See how it works
+            </a>
+          </div>
+
+          <div className="mt-8 flex flex-wrap gap-2 text-[11px] font-medium text-text-soft">
+            <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-1/85 px-3 py-1.5">
+              <Icon name="database" size={13} className="text-accent" /> Local DuckDB engine
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-1/85 px-3 py-1.5">
+              <Icon name="lock" size={13} className="text-accent" /> Files stay on device
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-1/85 px-3 py-1.5">
+              <Icon name="spark" size={13} className="text-lime" /> Inspectable SQL
+            </span>
+          </div>
+        </div>
+
+        <div id="demo" className="min-w-0">
+          <DashboardPreview />
+        </div>
+      </div>
+    </section>
+  )
 }
