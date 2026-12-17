@@ -8,9 +8,11 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app.db import duckdb as duckdb_adapter
-from app.contracts import AnalysisPlan
+from app.contracts import AnalysisPlan, QuestionIntent
 from app.services.analysis_service import complete_plan, execute_analysis, format_answer, run_analysis
 from app.services import dataset_service
+from app.services.model_sql import QueryRejected, query_csv
+from app.services.sql_chat import SQLNarration, SQLProposal
 from app.main import app
 
 
@@ -111,24 +113,126 @@ class DatasetPersistenceTests(unittest.TestCase):
             )
             self.assertEqual(upload.status_code, 200, upload.text)
             dataset_id = upload.json()["id"]
-            initial = AnalysisPlan(aggregation="sum", measure="sales", group_by="region", title="Sales by region")
-            follow_up = AnalysisPlan(
-                aggregation="sum", measure="sales", title="West sales",
-                filters=[{"column": "region", "value": "West"}],
+            initial = SQLProposal(
+                title="Sales by region", chart_type="bar",
+                sql="SELECT region AS category, SUM(sales) AS value FROM data GROUP BY 1 ORDER BY 2 DESC",
             )
-            with patch("app.api.v1.endpoints.analysis.propose_plan", side_effect=[initial, follow_up]) as planner:
+            follow_up = SQLProposal(
+                title="West sales", chart_type="table",
+                sql="SELECT SUM(sales) AS value FROM data WHERE region = 'West'",
+            )
+            with (
+                patch("app.api.v1.endpoints.analysis.route_question", return_value=QuestionIntent(action="analyze")),
+                patch("app.services.sql_chat.structured_output", side_effect=[
+                    initial, SQLNarration(answer="East 25, West 20."), follow_up, SQLNarration(answer="West sales were 20."),
+                ]) as planner,
+            ):
                 first = client.post("/api/v1/analysis/ask", json={"dataset_id": dataset_id, "question": "Show sales by region"})
                 self.assertEqual(first.status_code, 200, first.text)
                 self.assertEqual(first.json()["rows"], [{"category": "East", "value": 25}, {"category": "West", "value": 20}])
                 second = client.post("/api/v1/analysis/ask", json={
                     "dataset_id": dataset_id,
                     "question": "What about only West?",
-                    "context": [{"question": "Show sales by region", "plan": first.json()["plan"]}],
+                    "context": [{"question": "Show sales by region", "plan": first.json()["plan"], "sql": first.json()["sql"]}],
                 })
                 self.assertEqual(second.status_code, 200, second.text)
                 self.assertEqual(second.json()["rows"], [{"value": 20}])
-                self.assertEqual(second.json()["parameters"], ["West"])
-                self.assertEqual(planner.call_args.args[2][0].plan.group_by, "region")
+                self.assertIn("West", second.json()["sql"])
+                self.assertIn("Show sales by region", planner.call_args_list[2].args[0])
+                self.assertIn("20", planner.call_args_list[3].args[0])
+
+    def test_explicit_column_and_row_counts_use_the_csv_profile(self) -> None:
+        dataset_id = "a" * 32
+        dataset_service.profile_csv(
+            self.write_csv(dataset_id, "ticket_id,channel\n1,Email\n2,Chat\n3,Email\n"),
+            dataset_id,
+            "support.csv",
+        )
+        with (
+            TestClient(app, base_url="http://127.0.0.1:8000") as client,
+            patch("app.services.ollama_client.structured_output") as model,
+        ):
+            for question, count, label in [
+                ("how many columns present here?", 2, "columns"),
+                ("and how many rows are there?", 3, "rows"),
+            ]:
+                with self.subTest(question=question):
+                    response = client.post("/api/v1/analysis/ask", json={"dataset_id": dataset_id, "question": question})
+                    self.assertEqual(response.status_code, 200, response.text)
+                    self.assertEqual(response.json()["answer"], f"This CSV has {count} {label}.")
+                    self.assertEqual(response.json()["rows"], [{"value": count}])
+            model.assert_not_called()
+            model.return_value = QuestionIntent(action="analyze")
+            with patch("app.api.v1.endpoints.analysis.answer_with_sql", side_effect=AssertionError("SQL route reached")):
+                with self.assertRaisesRegex(AssertionError, "SQL route reached"):
+                    client.post("/api/v1/analysis/ask", json={
+                        "dataset_id": dataset_id, "question": "How many rows are from Email?",
+                    })
+            model.assert_awaited_once()
+
+    def test_dataset_intents_use_metadata_and_query_the_requested_field(self) -> None:
+        dataset_id = "a" * 32
+        dataset_service.profile_csv(
+            self.write_csv(dataset_id, "ticket_id,channel\n1,Email\n2,Chat\n3,Email\n"),
+            dataset_id,
+            "support.csv",
+        )
+        cases = [
+            ("how many columnsss", QuestionIntent(action="columns"), [{"value": 2}]),
+            ("and rows?", QuestionIntent(action="rows"), [{"value": 3}]),
+            ("how many channels?", QuestionIntent(action="distinct_values", column="channel"), [{"value": 2}]),
+            ("put channels in pie chart", QuestionIntent(action="distribution", column="channel", chart_type="pie"),
+             [{"category": "Email", "value": 2}, {"category": "Chat", "value": 1}]),
+        ]
+        plans = [
+            SQLProposal(title="Distinct channels", chart_type="table", sql="SELECT COUNT(DISTINCT channel) AS value FROM data"),
+            SQLProposal(title="Rows by channel", chart_type="pie", sql="SELECT channel AS category, COUNT(*) AS value FROM data GROUP BY 1 ORDER BY 2 DESC"),
+        ]
+        with (
+            TestClient(app, base_url="http://127.0.0.1:8000") as client,
+            patch("app.services.sql_chat.structured_output", side_effect=[
+                plans[0], SQLNarration(answer="Two channels."), plans[1], SQLNarration(answer="Two channels."),
+            ]),
+        ):
+            for question, intent, expected in cases:
+                with self.subTest(question=question), patch("app.api.v1.endpoints.analysis.route_question", return_value=intent):
+                    response = client.post("/api/v1/analysis/ask", json={"dataset_id": dataset_id, "question": question})
+                    self.assertEqual(response.status_code, 200, response.text)
+                    self.assertEqual(response.json()["rows"], expected)
+
+    def test_generated_sql_can_use_ctes_but_cannot_read_workspace_tables(self) -> None:
+        dataset_id = "a" * 32
+        dataset_service.profile_csv(self.write_csv(dataset_id, "sales\n5\n3\n"), dataset_id, "sales.csv")
+        rows, _, _, _ = query_csv(dataset_id, "WITH totals AS (SELECT sum(sales) AS value FROM data) SELECT value FROM totals")
+        self.assertEqual(rows, [{"value": 8}])
+        with self.assertRaises(QueryRejected):
+            query_csv(dataset_id, "SELECT * FROM unbound_datasets")
+
+    def test_follow_up_can_list_the_values_from_an_earlier_count(self) -> None:
+        dataset_id = "a" * 32
+        dataset_service.profile_csv(self.write_csv(dataset_id, "channel\nEmail\nChat\nEmail\n"), dataset_id, "support.csv")
+        context = [{
+            "question": "How many channels are there?",
+            "answer": "There are two distinct channels.",
+            "plan": {"title": "Distinct channels", "aggregation": "sql", "chart_type": "table"},
+            "focus_column": "channel",
+            "rows": [{"value": 2}],
+            "sql": 'SELECT COUNT(DISTINCT channel) AS value FROM data',
+        }]
+        with (
+            TestClient(app, base_url="http://127.0.0.1:8000") as client,
+            patch("app.api.v1.endpoints.analysis.route_question", return_value=QuestionIntent(action="list_values", column="channel")),
+            patch("app.services.sql_chat.structured_output", return_value=SQLNarration(answer="The channels are Chat and Email.")) as model,
+        ):
+            response = client.post("/api/v1/analysis/ask", json={"dataset_id": dataset_id, "question": "Name them", "context": context})
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertEqual(result["kind"], "table")
+        self.assertEqual(result["rows"], [{"channel": "Chat"}, {"channel": "Email"}])
+        self.assertEqual(result["focus_column"], "channel")
+        narrator_prompt = model.call_args.args[0]
+        self.assertIn("There are two distinct channels.", narrator_prompt)
+        self.assertIn('"result_preview": [{"value": 2}]', narrator_prompt)
 
     def test_invalid_column_is_rejected_before_query(self) -> None:
         dataset_id = "f" * 32

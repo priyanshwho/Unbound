@@ -20,7 +20,20 @@ PERIOD_FILTERS = {
 
 
 def complete_plan(plan: AnalysisPlan, question: str, columns: list[dict[str, Any]]) -> AnalysisPlan:
+    if plan.aggregation == "unsupported":
+        return plan
     terms = set(re.findall(r"[a-z0-9]+", question.lower()))
+    normalized_question = " ".join(re.findall(r"[a-z0-9]+", question.lower()))
+    # Honor explicit grouping when the request names a column in the uploaded schema.
+    explicit_groups = []
+    for column in columns:
+        label = " ".join(re.findall(r"[a-z0-9]+", column["name"].lower()))
+        if label and re.search(rf"\b(?:by|per|grouped by) {re.escape(label)}\b", normalized_question):
+            explicit_groups.append((label, column["name"]))
+    if explicit_groups:
+        label, column = max(explicit_groups, key=lambda match: len(match[0]))
+        if all(other == label or label.startswith(other + " ") for other, _ in explicit_groups):
+            plan = plan.model_copy(update={"group_by": column})
     if plan.aggregation in {"sum", "average", "min", "max"} and plan.measure is None:
         numeric = [item["name"] for item in columns if any(token in item["type"].upper() for token in NUMERIC_TYPES)]
         mentioned = [name for name in numeric if set(re.findall(r"[a-z0-9]+", name.lower())) & terms]
@@ -40,6 +53,8 @@ def complete_plan(plan: AnalysisPlan, question: str, columns: list[dict[str, Any
 
 
 def execute_analysis(dataset_id: str, plan: AnalysisPlan) -> tuple[list[dict[str, Any]], str, list[str]]:
+    if plan.aggregation == "sql":
+        raise HTTPException(status_code=422, detail="Choose a calculation for this chart.")
     if plan.aggregation == "unsupported":
         raise HTTPException(status_code=422, detail=plan.unsupported_reason or "Please ask for a supported summary of the CSV.")
 
@@ -71,10 +86,12 @@ def execute_analysis(dataset_id: str, plan: AnalysisPlan) -> tuple[list[dict[str
                     raise HTTPException(status_code=422, detail="Choose a numeric measure for this calculation")
                 if not any(token in column_types[plan.measure] for token in NUMERIC_TYPES):
                     raise HTTPException(status_code=422, detail="This calculation requires a numeric column")
+            if plan.aggregation == "count_distinct" and not plan.measure:
+                raise HTTPException(status_code=422, detail="Choose a column to count its distinct values.")
 
             aggregations = {"sum": "SUM", "average": "AVG", "count": "COUNT", "min": "MIN", "max": "MAX"}
             measure = "*" if plan.measure is None else quote_identifier(plan.measure)
-            aggregate = f"{aggregations[plan.aggregation]}({measure})"
+            aggregate = f"COUNT(DISTINCT {measure})" if plan.aggregation == "count_distinct" else f"{aggregations[plan.aggregation]}({measure})"
             conditions = []
             parameters = []
             for item in plan.filters:
@@ -128,4 +145,6 @@ def format_answer(plan: AnalysisPlan, rows: list[dict[str, Any]]) -> str:
     if plan.group_by:
         group = first["category"] if first["category"] is not None else "(missing group)"
         return f"The highest value shown is {rendered} for {group}. The result contains {len(rows)} groups."
+    if plan.aggregation == "count_distinct":
+        return f"There are {rendered} distinct values in {plan.measure}."
     return f"{plan.aggregation.capitalize()} result for {plan.title.lower()} is {rendered}."

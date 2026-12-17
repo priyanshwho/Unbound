@@ -16,14 +16,16 @@ class DatasetNotFoundError(LookupError):
     pass
 
 
-def profile_csv(path: Path, dataset_id: str, original_name: str) -> dict[str, Any]:
+def profile_csv(path: Path, dataset_id: str, original_name: str, chat_id: str | None = None) -> dict[str, Any]:
     table = dataset_table(dataset_id)
     with _database_lock:
         connection = connect_database()
         try:
-            existing = connection.execute("SELECT COUNT(*) FROM unbound_datasets").fetchone()[0]
+            existing = connection.execute(
+                "SELECT COUNT(*) FROM unbound_datasets WHERE chat_id IS NOT DISTINCT FROM ?", [chat_id]
+            ).fetchone()[0]
             if existing >= MAX_DATASETS:
-                raise DatasetLimitError(f"A workspace can contain up to {MAX_DATASETS} CSV files.")
+                raise DatasetLimitError("This chat already has a CSV. Remove it before uploading another.")
 
             connection.execute(
                 f"CREATE TABLE {table} AS SELECT * FROM read_csv_auto(?, header=true, sample_size=10000)",
@@ -105,6 +107,7 @@ def profile_csv(path: Path, dataset_id: str, original_name: str) -> dict[str, An
                     })
             profile = {
                 "id": dataset_id,
+                "chat_id": chat_id,
                 "name": original_name,
                 "rows": rows,
                 "columns": columns,
@@ -112,8 +115,8 @@ def profile_csv(path: Path, dataset_id: str, original_name: str) -> dict[str, An
                 "quality_issues": quality_issues,
             }
             connection.execute(
-                "INSERT INTO unbound_datasets (id, name, rows, size, columns_json, quality_issues_json) VALUES (?, ?, ?, ?, ?, ?)",
-                [dataset_id, original_name, rows, profile["size"], json.dumps(columns), json.dumps(quality_issues)],
+                "INSERT INTO unbound_datasets (id, name, rows, size, columns_json, quality_issues_json, chat_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [dataset_id, original_name, rows, profile["size"], json.dumps(columns), json.dumps(quality_issues), chat_id],
             )
             return profile
         except Exception:
@@ -128,10 +131,10 @@ def list_datasets() -> list[dict[str, Any]]:
         connection = connect_database()
         try:
             records = connection.execute(
-                "SELECT id, name, rows, size, columns_json, quality_issues_json FROM unbound_datasets ORDER BY rowid"
+                "SELECT id, name, rows, size, columns_json, quality_issues_json, chat_id FROM unbound_datasets ORDER BY rowid"
             ).fetchall()
             return [
-                {"id": row[0], "name": row[1], "rows": row[2], "size": row[3], "columns": json.loads(row[4]), "quality_issues": json.loads(row[5] or "[]")}
+                {"id": row[0], "name": row[1], "rows": row[2], "size": row[3], "columns": json.loads(row[4]), "quality_issues": json.loads(row[5] or "[]"), "chat_id": row[6]}
                 for row in records
             ]
         finally:

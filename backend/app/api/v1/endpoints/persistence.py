@@ -67,6 +67,13 @@ async def save_dashboard(dashboard_id: str, request: DashboardSave) -> Any:
     return await private_request("PUT", f"/v1/private/dashboards/{dashboard_id}", request.model_dump())
 
 
+@router.delete("/dashboards/{dashboard_id}")
+async def remove_dashboard(dashboard_id: str) -> Any:
+    if not UUID_PATTERN.fullmatch(dashboard_id):
+        raise HTTPException(status_code=404, detail="Dashboard not found")
+    return await private_request("DELETE", f"/v1/private/dashboards/{dashboard_id}")
+
+
 @router.post("/publications", status_code=201)
 async def create_publication(request: PublicationCreate) -> Any:
     return await private_request("POST", "/v1/private/publications", {

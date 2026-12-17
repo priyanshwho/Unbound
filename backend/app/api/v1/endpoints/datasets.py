@@ -5,7 +5,7 @@ import uuid
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from ....contracts import DatasetProfile, JoinPreview, JoinPreviewRequest
 from ....core.config import MAX_UPLOAD_BYTES, UPLOAD_DIR
@@ -29,7 +29,7 @@ def get_datasets() -> list[dict]:
 
 
 @router.post("/upload", response_model=DatasetProfile)
-async def upload_csv(file: UploadFile = File(...)) -> dict:
+async def upload_csv(file: UploadFile = File(...), chat_id: uuid.UUID | None = Form(None)) -> dict:
     if not file.filename or Path(file.filename).suffix.lower() != ".csv":
         raise HTTPException(status_code=400, detail="Choose a .csv file")
     content = await file.read(MAX_UPLOAD_BYTES + 1)
@@ -43,7 +43,7 @@ async def upload_csv(file: UploadFile = File(...)) -> dict:
     path.write_bytes(content)
     safe_name = re.sub(r"[\\/\x00-\x1f]", "_", Path(file.filename).name)[:180]
     try:
-        profile = profile_csv(path, dataset_id, safe_name)
+        profile = profile_csv(path, dataset_id, safe_name, str(chat_id) if chat_id else None)
         try:
             await sync_dataset(profile)
         except Exception:

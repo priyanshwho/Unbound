@@ -66,7 +66,7 @@ export async function registerPrivateWorkspaceRoutes(app: FastifyInstance) {
     if (!body.success) return reply.code(400).send({ detail: 'Conversation data is invalid.' })
     const db = await ensureWorkspace()
     const now = new Date()
-    await db.insert(conversations).values({ ...body.data, workspaceId: 'local', createdAt: now, updatedAt: now })
+    await db.insert(conversations).values({ ...body.data, workspaceId: 'local', createdAt: now, updatedAt: now }).onConflictDoNothing()
     return reply.code(201).send(body.data)
   })
 

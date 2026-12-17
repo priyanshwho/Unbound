@@ -45,4 +45,12 @@ export async function registerPrivateDashboardRoutes(app: FastifyInstance) {
     await db.insert(dashboardVersions).values({ id: crypto.randomUUID(), dashboardId: body.data.id, revision, spec: body.data.spec, createdAt: now })
     return reply.code(existing[0] ? 200 : 201).send({ id: body.data.id, revision })
   })
+
+  app.delete('/v1/private/dashboards/:dashboardId', { preHandler: requireServiceToken }, async (request, reply) => {
+    const params = z.object({ dashboardId: z.string().uuid() }).safeParse(request.params)
+    if (!params.success) return reply.code(400).send({ detail: 'Dashboard identifier is invalid.' })
+    const db = getDatabase()
+    await db.delete(dashboards).where(eq(dashboards.id, params.data.dashboardId))
+    return { deleted: true }
+  })
 }

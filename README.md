@@ -6,9 +6,9 @@ Unbound is a local-first CSV analytics workspace. The landing page lives at `/`;
 
 - Responsive landing sections for product features, workflow, about, FAQ, contact, and footer.
 - Dark and light blue themes with a lime accent; Manrope, DM Sans, and DM Mono typography.
-- Upload one CSV per workspace, inspect its schema and data quality, and remove it locally when finished.
-- Ask questions and follow-ups in plain language. Ollama receives the column names and types, the current question, and up to four prior questions and plans from the same CSV and chat.
-- DuckDB validates the plan against the uploaded schema and runs parameterized SELECT queries through a read-only connection. Each answer shows the result, a chart for grouped results, and the executed SQL and parameters.
+- Upload one CSV per chat. Switch chats to return to the file and analysis saved with each one.
+- Ask questions and follow-ups in plain language. Ollama uses the CSV profile for file details and writes DuckDB SQL for analysis.
+- Unbound runs model queries against an isolated copy of the selected table. Ollama receives the result to explain it, and the workspace shows the executed SQL and the rows or chart behind the answer.
 - Create a dashboard from an answer, change chart styles, preview AI-requested analysis edits, and keep local drafts and revisions.
 - Optionally sync chat, dataset, and dashboard metadata to Neon. Publish reviewed aggregate snapshots as read-only share links.
 
@@ -61,9 +61,9 @@ date,region,sales
 
 1. Ask “Show total sales by region.” Expect East 40 and West 20.
 2. Ask “Show that by month for West only.” Expect January 12 and February 8.
-3. Open **Calculation and result rows** to inspect the query. The filter appears as a SQL placeholder with `West` shown separately.
+3. Open **View calculation and data** to see the query and the rows returned by DuckDB.
 
-Chat currently supports one aggregation and optional grouping, calendar windows, and exact-match filters. Schema metadata and chat text go to the configured Ollama URL; CSV rows are queried in DuckDB and do not go to the planner.
+Chat can query aggregations, periods, filters, and multiple result columns. For follow-ups, Unbound includes up to six recent turns for the same chat and CSV, within a size limit. That context includes the earlier questions, answers, selected fields, and small result previews. The SQL planner also receives recent queries and up to five sample values from columns with at most 30 distinct values. DuckDB runs a single SELECT on the selected table and returns up to 100 rows. Ollama sees up to 20 of those rows when it writes the answer.
 
 ## Optional Neon persistence
 

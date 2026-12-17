@@ -28,6 +28,7 @@ class DataQualityIssue(BaseModel):
 
 class DatasetProfile(BaseModel):
     id: str
+    chat_id: str | None = None
     name: str
     rows: int = Field(ge=0)
     columns: list[ColumnProfile]
@@ -65,7 +66,7 @@ class AnalysisPlan(BaseModel):
 
     measure: str | None = None
     group_by: str | None = None
-    aggregation: Literal["sum", "average", "count", "min", "max", "unsupported"]
+    aggregation: Literal["sum", "average", "count", "count_distinct", "min", "max", "unsupported", "sql"]
     date_column: str | None = None
     period: Literal["all_time", "last_month", "last_30_days", "this_month", "this_year"] = "all_time"
     date_grain: Literal["day", "month", "year"] | None = None
@@ -78,12 +79,25 @@ class AnalysisPlan(BaseModel):
 class AnalysisContextTurn(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
     plan: AnalysisPlan
+    sql: str | None = Field(default=None, max_length=16000)
+    answer: str | None = Field(default=None, max_length=1000)
+    focus_column: str | None = Field(default=None, max_length=500)
+    rows: list[dict[str, Any]] = Field(default_factory=list, max_length=4)
+
+
+class QuestionIntent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["rows", "columns", "dimensions", "overview", "distinct_values", "list_values", "distribution", "analyze", "clarify"]
+    column: str | None = None
+    chart_type: Literal["line", "bar", "horizontal_bar", "pie", "table"] | None = None
+    clarification: str | None = Field(default=None, max_length=250)
 
 
 class AnalysisRequest(BaseModel):
     dataset_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     question: str = Field(min_length=3, max_length=1000)
-    context: list[AnalysisContextTurn] = Field(default_factory=list, max_length=4)
+    context: list[AnalysisContextTurn] = Field(default_factory=list, max_length=6)
 
 
 class DashboardGenerateRequest(BaseModel):
@@ -93,6 +107,8 @@ class DashboardGenerateRequest(BaseModel):
 class AnalysisResponse(BaseModel):
     dataset_id: str
     answer: str
+    kind: Literal["result", "overview", "table"] = "result"
+    focus_column: str | None = None
     plan: AnalysisPlan
     rows: list[dict[str, Any]]
     sql: str | None = None
