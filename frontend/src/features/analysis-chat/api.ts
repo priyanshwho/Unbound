@@ -1,10 +1,18 @@
-import type { AnalysisContextTurn, AnalysisResponse, GeneratedDashboard } from './types'
+import type { AnalysisContextTurn, AnalysisPlan, AnalysisResponse, GeneratedDashboard } from './types'
 
 export async function askDataset(datasetId: string, question: string, context: AnalysisContextTurn[] = []): Promise<AnalysisResponse> {
-  const response = await fetch('/api/v1/analysis/ask', {
+  return requestAnalysis('/api/v1/analysis/ask', { dataset_id: datasetId, question, context })
+}
+
+export async function previewDatasetChart(datasetId: string, plan: AnalysisPlan): Promise<AnalysisResponse> {
+  return requestAnalysis('/api/v1/analysis/chart-preview', { dataset_id: datasetId, plan })
+}
+
+async function requestAnalysis(endpoint: string, payload: object): Promise<AnalysisResponse> {
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ dataset_id: datasetId, question, context }),
+    body: JSON.stringify(payload),
   })
   const body = await response.text()
   let result: unknown

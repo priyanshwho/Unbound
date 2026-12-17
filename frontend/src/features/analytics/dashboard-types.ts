@@ -26,6 +26,21 @@ export type DashboardChartDraft = {
   chartType: DashboardChartType
 }
 
+export function displayAnalysisTitle(title: string) {
+  const readable = title.replace(/_/g, ' ').replace(/\binr\b/gi, 'INR')
+  return readable.charAt(0).toUpperCase() + readable.slice(1)
+}
+
+export function dashboardCharts(draft: DashboardDraft): DashboardChartDraft[] {
+  return draft.charts ?? (draft.source.plan.group_by
+    ? [{ id: 'primary-result', title: draft.source.plan.title, source: draft.source, chartType: draft.chartType }]
+    : [])
+}
+
+export function dashboardSummarySource(draft: DashboardDraft) {
+  return dashboardCharts(draft)[0]?.source ?? draft.kpis?.[0] ?? (draft.source.plan.group_by ? undefined : draft.source)
+}
+
 export type DashboardSnapshot = {
   version: 1
   dashboardId: string
@@ -38,7 +53,7 @@ export type DashboardSnapshot = {
 }
 
 export function buildDashboardSnapshot(draft: DashboardDraft): DashboardSnapshot {
-  const charts = draft.charts?.length ? draft.charts : [{ id: 'primary-result', title: draft.source.plan.title, source: draft.source, chartType: draft.chartType }]
+  const charts = dashboardCharts(draft)
   const data = (source: AnalysisResponse) => source.rows.slice(0, 500).map((row, index) => ({
     label: String(row.category ?? `Row ${index + 1}`).slice(0, 240),
     value: typeof row.value === 'number' || typeof row.value === 'string' ? row.value : 0,
@@ -48,7 +63,7 @@ export function buildDashboardSnapshot(draft: DashboardDraft): DashboardSnapshot
     version: 1,
     dashboardId: draft.id,
     title: draft.title,
-    summary: draft.source.answer,
+    summary: dashboardSummarySource(draft)?.answer ?? 'No charts or metrics in this view.',
     warnings: [...new Map([...charts.flatMap(chart => chart.source.quality_issues ?? []), ...(draft.kpis ?? []).flatMap(metric => metric.quality_issues ?? [])].map(issue => [`${issue.kind}:${issue.column ?? ''}`, issue.message])).values()].slice(0, 32),
     kpis: kpis.flatMap((source, index) => source.rows.slice(0, 1).map(row => ({
       id: `metric-${index}`,
@@ -89,4 +104,8 @@ export function saveDashboard(draft: DashboardDraft) {
     // Replace unreadable drafts with the valid draft being saved.
   }
   localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify([draft, ...drafts.filter(item => item.id !== draft.id)]))
+}
+
+export function removeDashboard(id: string) {
+  localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(listDashboards().filter(draft => draft.id !== id)))
 }
